@@ -1,5 +1,5 @@
 
-package main
+package reader
 
 import (
 	"errors"
@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/malakattallah2007/rq/internal/schema"
 )
 
 func createTestCSV(t *testing.T, content string) string {
@@ -23,9 +25,7 @@ func createTestCSV(t *testing.T, content string) string {
 		t.Fatal(err)
 	}
 
-	if err := file.Close(); err != nil {
-		t.Fatal(err)
-	}
+	file.Close()
 
 	t.Cleanup(func() {
 		os.Remove(file.Name())
@@ -35,28 +35,35 @@ func createTestCSV(t *testing.T, content string) string {
 }
 
 func TestValidCSV(t *testing.T) {
-	filename := createTestCSV(t,
+	path := createTestCSV(t,
 		"Name,Age,City\nAhmed,20,Cairo\nSara,22,Alex\n")
 
-	c, err := OpenCSV(filename)
+	c, err := NewCSV(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 
-	if len(c.Header()) != 3 {
-		t.Fatalf("expected 3 columns in header, got %d", len(c.Header()))
+	if len(c.Schema()) != 3 {
+		t.Fatalf("expected 3 columns, got %d", len(c.Schema()))
 	}
 
-	for i := 0; i < 2; i++ {
-		row, err := c.Next()
-		if err != nil {
-			t.Fatal(err)
-		}
+	if c.Schema()[0].Name != "Name" {
+		t.Errorf("unexpected column name: %s", c.Schema()[0].Name)
+	}
 
-		if len(row) != 3 {
-			t.Fatalf("expected 3 columns, got %d", len(row))
-		}
+	row, err := c.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if row[0].S != "Ahmed" || row[1].I != 20 {
+		t.Errorf("unexpected row: %+v", row)
+	}
+
+	_, err = c.Next()
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	_, err = c.Next()
@@ -66,12 +73,12 @@ func TestValidCSV(t *testing.T) {
 }
 
 func TestQuotedFields(t *testing.T) {
-	filename := createTestCSV(t,
+	path := createTestCSV(t,
 		"Name,Age,City\n"+
 			`"Mai ""Mimi"" Hassan",23,Cairo`+"\n"+
 			`Mona,21,"New Cairo, Egypt"`+"\n")
 
-	c, err := OpenCSV(filename)
+	c, err := NewCSV(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,8 +89,8 @@ func TestQuotedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if row[0] != `Mai "Mimi" Hassan` {
-		t.Errorf("unexpected name: %s", row[0])
+	if row[0].S != `Mai "Mimi" Hassan` {
+		t.Errorf("unexpected name: %s", row[0].S)
 	}
 
 	row, err = c.Next()
@@ -91,16 +98,16 @@ func TestQuotedFields(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if row[2] != "New Cairo, Egypt" {
-		t.Errorf("unexpected city: %s", row[2])
+	if row[2].S != "New Cairo, Egypt" {
+		t.Errorf("unexpected city: %s", row[2].S)
 	}
 }
 
 func TestEmptyLines(t *testing.T) {
-	filename := createTestCSV(t,
+	path := createTestCSV(t,
 		"Name,Age\nAhmed,20\n\nSara,22\n")
 
-	c, err := OpenCSV(filename)
+	c, err := NewCSV(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,10 +137,10 @@ func TestWrongColumnCount(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			filename := createTestCSV(t,
+			path := createTestCSV(t,
 				"Name,Age,City\n"+tt.row)
 
-			c, err := OpenCSV(filename)
+			c, err := NewCSV(path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -145,7 +152,7 @@ func TestWrongColumnCount(t *testing.T) {
 			}
 
 			if !strings.Contains(err.Error(), "line 2") {
-				t.Errorf("expected line 2 in error, got: %v", err)
+				t.Errorf("expected line 2, got: %v", err)
 			}
 		})
 	}
@@ -162,9 +169,9 @@ func TestLineEndings(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			filename := createTestCSV(t, tt.content)
+			path := createTestCSV(t, tt.content)
 
-			c, err := OpenCSV(filename)
+			c, err := NewCSV(path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -175,18 +182,18 @@ func TestLineEndings(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if row[0] != "Ahmed" {
-				t.Errorf("unexpected name: %s", row[0])
+			if row[0].S != "Ahmed" {
+				t.Errorf("unexpected name: %s", row[0].S)
 			}
 		})
 	}
 }
 
 func TestMalformedQuotes(t *testing.T) {
-	filename := createTestCSV(t,
+	path := createTestCSV(t,
 		"Name,Age\n\"Ahmed,20\n")
 
-	c, err := OpenCSV(filename)
+	c, err := NewCSV(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,30 +206,30 @@ func TestMalformedQuotes(t *testing.T) {
 	}
 
 	if !strings.Contains(err.Error(), "line 2") {
-		t.Errorf("expected line 2 in error, got: %v", err)
+		t.Errorf("expected line 2, got: %v", err)
 	}
 }
 
 func TestEmptyFile(t *testing.T) {
-	filename := createTestCSV(t, "")
+	path := createTestCSV(t, "")
 
-	_, err := OpenCSV(filename)
+	_, err := NewCSV(path)
 	if err == nil {
 		t.Fatal("expected empty file error")
 	}
 }
 
 func TestHeaderOnly(t *testing.T) {
-	filename := createTestCSV(t, "Name,Age\n")
+	path := createTestCSV(t, "Name,Age\n")
 
-	c, err := OpenCSV(filename)
+	c, err := NewCSV(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 
-	if len(c.Header()) != 2 {
-		t.Fatal("expected 2 header columns")
+	if len(c.Schema()) != 2 {
+		t.Fatal("expected 2 columns")
 	}
 
 	_, err = c.Next()
@@ -232,27 +239,27 @@ func TestHeaderOnly(t *testing.T) {
 }
 
 func TestBOM(t *testing.T) {
-	filename := createTestCSV(t,
+	path := createTestCSV(t,
 		"\uFEFFName,Age\nAhmed,20\n")
 
-	c, err := OpenCSV(filename)
+	c, err := NewCSV(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
 
-	if c.Header()[0] != "Name" {
-		t.Errorf("BOM was not removed: %q", c.Header()[0])
+	if c.Schema()[0].Name != "Name" {
+		t.Errorf("BOM was not removed: %q", c.Schema()[0].Name)
 	}
 }
 
 func TestMultilineQuotedField(t *testing.T) {
-	filename := createTestCSV(t,
+	path := createTestCSV(t,
 		"Name,Description\n"+
 			`Ahmed,"First line`+"\n"+
 			`Second line"`+"\n")
 
-	c, err := OpenCSV(filename)
+	c, err := NewCSV(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,14 +271,42 @@ func TestMultilineQuotedField(t *testing.T) {
 	}
 
 	expected := "First line\nSecond line"
-	if row[1] != expected {
-		t.Errorf("expected %q, got %q", expected, row[1])
+	if row[1].S != expected {
+		t.Errorf("expected %q, got %q", expected, row[1].S)
 	}
 }
 
 func TestMissingFile(t *testing.T) {
-	_, err := OpenCSV("this_file_does_not_exist.csv")
+	_, err := NewCSV("this_file_does_not_exist.csv")
 	if err == nil {
 		t.Fatal("expected file not found error")
+	}
+}
+
+func TestSchemaTypes(t *testing.T) {
+	path := createTestCSV(t,
+		"Name,Age,Score\nAhmed,20,95.5\n")
+
+	c, err := NewCSV(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	row, err := c.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if row[0].Type != schema.String {
+		t.Error("Name should be String")
+	}
+
+	if row[1].Type != schema.Int {
+		t.Error("Age should be Int")
+	}
+
+	if row[2].Type != schema.Float {
+		t.Error("Score should be Float")
 	}
 }
