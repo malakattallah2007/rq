@@ -18,3 +18,7 @@ Strings: 'single quotes'
 
 ## Errors
 Printed to stderr
+
+## Reader
+Next() returns io.EOF after the last row
+Empty --select means all columns
