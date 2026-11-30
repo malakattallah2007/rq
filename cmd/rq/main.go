@@ -1,11 +1,11 @@
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/malakattallah2007/rq/internal/eval"
@@ -30,7 +30,11 @@ func main() {
 }
 
 func openReader(path string) (reader.Reader, error) {
-	return nil, errors.New("reader not implemented yet")
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".csv":
+		return reader.NewCSV(path)
+	}
+	return nil, fmt.Errorf("unsupported file type %q", filepath.Ext(path))
 }
 
 func names(sel string, cols []schema.Column) []string {
