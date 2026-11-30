@@ -39,6 +39,13 @@ func strs(r schema.Row) []string {
 	return s
 }
 
+func checkRow(r schema.Row, cols int) error {
+	if len(r) != cols {
+		return fmt.Errorf("row has %d values but %d columns", len(r), cols)
+	}
+	return nil
+}
+
 func New(format string, w io.Writer) (Writer, error) {
 	switch format {
 	case "table":
@@ -63,6 +70,9 @@ func (t *tableWriter) Header(cols []string) error {
 }
 
 func (t *tableWriter) Row(r schema.Row) error {
+	if err := checkRow(r, len(t.cols)); err != nil {
+		return err
+	}
 	t.rows = append(t.rows, strs(r))
 	return nil
 }
@@ -93,21 +103,36 @@ func (t *tableWriter) Close() error {
 	return nil
 }
 
-type csvWriter struct{ w *csv.Writer }
+type csvWriter struct {
+	w    *csv.Writer
+	cols int
+}
 
-func (c *csvWriter) Header(cols []string) error { return c.w.Write(cols) }
-func (c *csvWriter) Row(r schema.Row) error     { return c.w.Write(strs(r)) }
+func (c *csvWriter) Header(cols []string) error {
+	c.cols = len(cols)
+	return c.w.Write(cols)
+}
+
+func (c *csvWriter) Row(r schema.Row) error {
+	if err := checkRow(r, c.cols); err != nil {
+		return err
+	}
+	return c.w.Write(strs(r))
+}
+
 func (c *csvWriter) Close() error {
 	c.w.Flush()
 	return c.w.Error()
 }
 
 type jsonWriter struct {
-	w io.Writer
-	n int
+	w    io.Writer
+	n    int
+	cols int
 }
 
 func (j *jsonWriter) Header(cols []string) error {
+	j.cols = len(cols)
 	b, err := json.Marshal(cols)
 	if err != nil {
 		return err
@@ -117,6 +142,9 @@ func (j *jsonWriter) Header(cols []string) error {
 }
 
 func (j *jsonWriter) Row(r schema.Row) error {
+	if err := checkRow(r, j.cols); err != nil {
+		return err
+	}
 	b, err := json.Marshal(strs(r))
 	if err != nil {
 		return err
