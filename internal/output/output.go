@@ -19,6 +19,9 @@ type Writer interface {
 }
 
 func Text(v schema.Value) string {
+	if v.S != "" {
+		return v.S
+	}
 	switch v.Type {
 	case schema.Int:
 		return strconv.FormatInt(v.I, 10)
