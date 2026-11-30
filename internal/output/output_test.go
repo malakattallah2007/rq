@@ -75,3 +75,15 @@ func TestUnknownFormat(t *testing.T) {
 		t.Error("expected an error for an unknown format")
 	}
 }
+func TestRowLengthMismatch(t *testing.T) {
+	for _, f := range []string{"table", "csv", "json"} {
+		w, err := New(f, &bytes.Buffer{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Header([]string{"a"})
+		if err := w.Row(sample()[0]); err == nil {
+			t.Errorf("%s: expected an error for a row with the wrong length", f)
+		}
+	}
+}
