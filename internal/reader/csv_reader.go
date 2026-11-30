@@ -1,3 +1,4 @@
+
 package reader
 
 import (
@@ -7,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strconv"
 
@@ -119,13 +121,22 @@ func convertValue(value string) schema.Value {
 		return schema.Value{
 			Type: schema.Int,
 			I:    number,
+			S:    value,
 		}
 	}
 
 	if number, err := strconv.ParseFloat(value, 64); err == nil {
+		if math.IsNaN(number) || math.IsInf(number, 0) {
+			return schema.Value{
+				Type: schema.String,
+				S:    value,
+			}
+		}
+
 		return schema.Value{
 			Type: schema.Float,
 			F:    number,
+			S:    value,
 		}
 	}
 
