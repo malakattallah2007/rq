@@ -33,6 +33,8 @@ func openReader(path string) (reader.Reader, error) {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".csv":
 		return reader.NewCSV(path)
+	case ".rqb":
+		return reader.NewBinary(path)
 	}
 	return nil, fmt.Errorf("unsupported file type %q", filepath.Ext(path))
 }
