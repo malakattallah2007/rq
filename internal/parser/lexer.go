@@ -1,5 +1,7 @@
 package parser
 
+import "fmt"
+
 type TokenType int
 
 const (
@@ -82,8 +84,12 @@ func Lex(input string) ([]Token, error) {
 
 			continue
 		}
-		if isDigit(ch) {
+		if isDigit(ch) || (ch == '-' && i+1 < len(input) && isDigit(input[i+1])) {
 			start := i
+
+			if input[i] == '-' {
+				i++
+			}
 
 			for i < len(input) && (isDigit(input[i]) || input[i] == '.') {
 				i++
@@ -92,6 +98,36 @@ func Lex(input string) ([]Token, error) {
 			tokens = append(tokens, Token{
 				Type:  TokenNumber,
 				Value: input[start:i],
+				Pos:   start,
+			})
+
+			continue
+		}
+
+		if ch == '\'' || ch == '"' {
+			start := i
+			quote := ch
+			i++
+
+			var value []byte
+
+			for i < len(input) && input[i] != quote {
+				value = append(value, input[i])
+				i++
+			}
+
+			if i >= len(input) {
+				return nil, fmt.Errorf(
+					"unclosed quote at character %d",
+					start,
+				)
+			}
+
+			i++
+
+			tokens = append(tokens, Token{
+				Type:  TokenString,
+				Value: string(value),
 				Pos:   start,
 			})
 
@@ -115,6 +151,8 @@ func Lex(input string) ([]Token, error) {
 					Pos:   i,
 				})
 				i += 2
+			} else {
+				return nil, fmt.Errorf("unexpected character ! at character %d", i)
 			}
 
 		case '<':
@@ -166,6 +204,13 @@ func Lex(input string) ([]Token, error) {
 				Pos:   i,
 			})
 			i++
+
+		default:
+			return nil, fmt.Errorf(
+				"unexpected character %c at character %d",
+				ch,
+				i,
+			)
 		}
 	}
 

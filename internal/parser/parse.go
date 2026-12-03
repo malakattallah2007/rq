@@ -100,19 +100,44 @@ func (p *parser) parsePrimary() (Node, error) {
 	return p.parseComparison()
 }
 func (p *parser) parseComparison() (Node, error) {
-	column := p.current().Value
-
 	if p.current().Type != TokenIdentifier {
 		return nil, errors.New("expected column")
 	}
 
+	column := p.current().Value
 	p.advance()
+
+	switch p.current().Type {
+	case TokenEqual, TokenNotEqual,
+		TokenLess, TokenLessEqual,
+		TokenGreater, TokenGreaterEqual:
+	default:
+		return nil, fmt.Errorf(
+			"expected comparison operator at character %d",
+			p.current().Pos,
+		)
+	}
 
 	op := p.current().Value
 	p.advance()
-	if p.current().Type != TokenNumber &&
-		p.current().Type != TokenString &&
-		p.current().Type != TokenIdentifier {
+
+	quoted := false
+
+	switch p.current().Type {
+
+	case TokenString:
+		quoted = true
+
+	case TokenNumber:
+		quoted = false
+
+	case TokenIdentifier:
+		return nil, fmt.Errorf(
+			"string values must be quoted at character %d",
+			p.current().Pos,
+		)
+
+	default:
 		return nil, fmt.Errorf(
 			"expected value after %s at character %d",
 			op,
@@ -121,12 +146,12 @@ func (p *parser) parseComparison() (Node, error) {
 	}
 
 	value := p.current().Value
-
 	p.advance()
 
 	return Compare{
 		Column: column,
 		Op:     op,
 		Value:  value,
+		Quoted: quoted,
 	}, nil
 }

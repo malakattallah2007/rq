@@ -1,11 +1,14 @@
 package parser
 
+import "fmt"
+
 type Node interface{}
 
 type Compare struct {
 	Column string
 	Op     string
 	Value  string
+	Quoted bool
 }
 
 type And struct{ L, R Node }
@@ -23,5 +26,18 @@ func Parse(input string) (Node, error) {
 		pos:    0,
 	}
 
-	return p.parseExpression()
+	node, err := p.parseExpression()
+	if err != nil {
+		return nil, err
+	}
+
+	if p.current().Type != TokenEOF {
+		return nil, fmt.Errorf(
+			"unexpected token %q at character %d",
+			p.current().Value,
+			p.current().Pos,
+		)
+	}
+
+	return node, nil
 }
