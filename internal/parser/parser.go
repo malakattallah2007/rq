@@ -1,7 +1,5 @@
 package parser
 
-import "errors"
-
 type Node interface{}
 
 type Compare struct {
@@ -15,5 +13,15 @@ type Or struct{ L, R Node }
 type Not struct{ X Node }
 
 func Parse(input string) (Node, error) {
-	return nil, errors.New("not implemented")
+	tokens, err := Lex(input)
+	if err != nil {
+		return nil, err
+	}
+
+	p := &parser{
+		tokens: tokens,
+		pos:    0,
+	}
+
+	return p.parseExpression()
 }
