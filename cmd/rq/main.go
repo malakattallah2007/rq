@@ -1,9 +1,9 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,24 +39,25 @@ func openReader(path string) (reader.Reader, error) {
 	return nil, fmt.Errorf("unsupported file type %q", filepath.Ext(path))
 }
 
-func names(sel string, cols []schema.Column) []string {
-	if sel == "" {
-		out := make([]string, len(cols))
-		for i, c := range cols {
-			out[i] = c.Name
-		}
-		return out
-	}
-	parts := strings.Split(sel, ",")
-	for i := range parts {
-		parts[i] = strings.TrimSpace(parts[i])
-	}
-	return parts
-}
-
 func fail(code int, err error) int {
 	fmt.Fprintln(os.Stderr, "error:", err)
 	return code
+}
+
+type rowWriter struct{ w output.Writer }
+
+func (a rowWriter) WriteRow(r schema.Row) error { return a.w.Row(r) }
+
+func exitCode(err error) int {
+	var ce *eval.ColumnError
+	var ve *eval.ValueError
+	if errors.As(err, &ce) && ce.Where == "select" {
+		return 1
+	}
+	if errors.As(err, &ce) || errors.As(err, &ve) {
+		return 2
+	}
+	return 1
 }
 
 func run(file, sel, where, format string) int {
@@ -73,35 +74,24 @@ func run(file, sel, where, format string) int {
 		}
 	}
 
-	cols := rd.Schema()
-	sels := names(sel, cols)
+	var selCols []string
+	if sel != "" {
+		selCols = strings.Split(sel, ",")
+	}
+	q, err := eval.Prepare(rd.Schema(), ast, selCols)
+	if err != nil {
+		return fail(exitCode(err), err)
+	}
+
 	w, err := output.New(format, os.Stdout)
 	if err != nil {
 		return fail(1, err)
 	}
-	if err := w.Header(sels); err != nil {
+	if err := w.Header(q.Header()); err != nil {
 		return fail(1, err)
 	}
-
-	for {
-		row, err := rd.Next()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return fail(1, err)
-		}
-		ok := true
-		if ast != nil {
-			if ok, err = eval.Match(ast, cols, row); err != nil {
-				return fail(2, err)
-			}
-		}
-		if ok {
-			if err := w.Row(eval.Project(sels, cols, row)); err != nil {
-				return fail(1, err)
-			}
-		}
+	if err := q.Run(rd, rowWriter{w}); err != nil {
+		return fail(exitCode(err), err)
 	}
 	if err := w.Close(); err != nil {
 		return fail(1, err)
