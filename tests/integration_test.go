@@ -414,3 +414,54 @@ func TestLargeFile(t *testing.T) {
 		}
 	})
 }
+
+// TestFormats checks the json and table output formats.
+func TestFormats(t *testing.T) {
+	cases := []testCase{
+		{
+			name:    "json",
+			args:    []string{students, "--format", "json"},
+			wantOut: `{"columns":["name","age","city"],"rows":[["Ahmed","22","Cairo"],["Sara","19","Alex"],["Omar","25","Cairo"],["Mona","30","Giza"]],"error":null}` + "\n",
+		},
+		{
+			name:    "table",
+			args:    []string{students, "--select", "name,age", "--format", "table"},
+			wantOut: "name   age\nAhmed  22\nSara   19\nOmar   25\nMona   30\n",
+		},
+	}
+	for _, c := range cases {
+		c := c
+		t.Run(c.name, func(t *testing.T) {
+			out, stderr, code := runRQ(t, c.args...)
+			if code != 0 {
+				t.Fatalf("exit code %d, stderr: %s", code, stderr)
+			}
+			if out != c.wantOut {
+				t.Errorf("got %q, want %q", out, c.wantOut)
+			}
+		})
+	}
+}
+
+// TestOperators checks every comparison operator, parentheses, and a binary file.
+func TestOperators(t *testing.T) {
+	cases := []testCase{
+		{"parentheses", []string{students, "--select", "name", "--where", "(city = 'Giza' OR age < 20) AND age > 19", "--format", "csv"}, "name\nMona\n"},
+		{"not equal", []string{students, "--select", "name", "--where", "age != 22", "--format", "csv"}, "name\nSara\nOmar\nMona\n"},
+		{"less or equal", []string{students, "--select", "name", "--where", "age <= 22", "--format", "csv"}, "name\nAhmed\nSara\n"},
+		{"greater or equal", []string{students, "--select", "name", "--where", "age >= 25", "--format", "csv"}, "name\nOmar\nMona\n"},
+		{"binary with where", []string{binStudents, "--select", "name", "--where", "age > 20", "--format", "csv"}, "name\nAhmed\nOmar\nMona\n"},
+	}
+	for _, c := range cases {
+		c := c
+		t.Run(c.name, func(t *testing.T) {
+			out, stderr, code := runRQ(t, c.args...)
+			if code != 0 {
+				t.Fatalf("exit code %d, stderr: %s", code, stderr)
+			}
+			if out != c.wantOut {
+				t.Errorf("got %q, want %q", out, c.wantOut)
+			}
+		})
+	}
+}
