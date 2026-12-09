@@ -1,11 +1,13 @@
 package tests
 
 import (
+	"bufio"
 	"bytes"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -357,4 +359,58 @@ func TestBinary(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestLargeFile checks that rq can read a big CSV file row by row.
+func TestLargeFile(t *testing.T) {
+	const rows = 200000
+
+	path := filepath.Join(t.TempDir(), "large.csv")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w := bufio.NewWriter(f)
+	w.WriteString("id,name,city\n")
+	for i := 1; i <= rows; i++ {
+		w.WriteString(strconv.Itoa(i) + ",student" + strconv.Itoa(i) + ",Cairo\n")
+	}
+	if err := w.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("all rows", func(t *testing.T) {
+		out, stderr, code := runRQ(t, path, "--format", "csv")
+		if code != 0 {
+			t.Fatalf("exit code %d, stderr: %s", code, stderr)
+		}
+		lines := strings.Count(out, "\n")
+		if lines != rows+1 {
+			t.Errorf("got %d lines, want %d", lines, rows+1)
+		}
+	})
+
+	t.Run("last row", func(t *testing.T) {
+		out, stderr, code := runRQ(t, path, "--select", "name", "--where", "id = 200000", "--format", "csv")
+		if code != 0 {
+			t.Fatalf("exit code %d, stderr: %s", code, stderr)
+		}
+		if out != "name\nstudent200000\n" {
+			t.Errorf("got %q", out)
+		}
+	})
+
+	t.Run("no match", func(t *testing.T) {
+		out, stderr, code := runRQ(t, path, "--where", "id > 200000", "--format", "csv")
+		if code != 0 {
+			t.Fatalf("exit code %d, stderr: %s", code, stderr)
+		}
+		if out != "id,name,city\n" {
+			t.Errorf("got %q", out)
+		}
+	})
 }
