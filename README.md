@@ -114,11 +114,24 @@ Full details: [docs/binary-format.md](docs/binary-format.md).
 
 ## GUI
 
-`cmd/rqgui/gui.py` is a Python/Tkinter front end. It runs `bin/rq.exe` with `--format json` and shows the result and any errors. Build `rq` first.
+`cmd/rqgui/gui.py` is an optional Python/Tkinter front end for the `rq` command-line tool.
 
-```
+It executes the Go source code directly using `go run ./cmd/rq` instead of relying on a precompiled executable.
+
+This approach avoids executable-blocking issues on Windows and allows the GUI to run without internet access, provided Go and all required dependencies are already available locally.
+
+Run the GUI from the project root:
+
+```bash
 python cmd/rqgui/gui.py
 ```
+
+**Requirements:**
+- Python installed.
+- Go installed and available in PATH.
+- Project dependencies available locally.
+
+The GUI supports file selection, column selection, filtering conditions, displaying query results, and error handling.
 
 ## Tests
 
