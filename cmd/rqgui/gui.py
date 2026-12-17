@@ -4,21 +4,23 @@ import subprocess
 import tkinter as tk
 from tkinter import filedialog, ttk
 
-RQ_PATH = os.path.join("bin", "rq.exe")
+PROJECT_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..")
+)
 TIMEOUT_SECONDS = 30
 
 
+
 def run_rq(file, cols, cond):
-    """Run the real rq.exe. Returns (columns, rows, error_message)."""
-    if not os.path.exists(RQ_PATH):
-        return None, None, (
-            "rq.exe not found at " + RQ_PATH +
-            ". Build it: go build -o bin/rq.exe ./cmd/rq"
-        )
+    """Run rq directly from Go source code."""
     if not os.path.exists(file):
         return None, None, "File not found: " + file
 
-    args = [RQ_PATH, file, "--format", "json"]
+    args = [
+        "go", "run", "./cmd/rq",
+        file, "--format", "json"
+    ]
+
     if cols.strip():
         args += ["--select", cols.strip()]
     if cond.strip():
@@ -26,17 +28,22 @@ def run_rq(file, cols, cond):
 
     try:
         p = subprocess.run(
-            args, capture_output=True, text=True,
-            encoding="utf-8", timeout=TIMEOUT_SECONDS,
+            args,
+            cwd=PROJECT_DIR,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=TIMEOUT_SECONDS,
         )
     except subprocess.TimeoutExpired:
         return None, None, "Timeout: rq took longer than %d seconds" % TIMEOUT_SECONDS
     except OSError as e:
-        return None, None, "Could not run rq.exe: " + str(e)
+        return None, None, "Could not run Go: " + str(e)
 
-    # Any non-zero exit code is an error: show stderr, ignore stdout.
     if p.returncode != 0:
-        msg = p.stderr.strip() or ("rq failed with exit code %d" % p.returncode)
+        msg = p.stderr.strip() or (
+            "rq failed with exit code %d" % p.returncode
+        )
         if p.returncode == 2:
             msg = "Condition problem: " + msg
         elif p.returncode == 1:
@@ -48,6 +55,7 @@ def run_rq(file, cols, cond):
         return data["columns"], data["rows"], None
     except (ValueError, KeyError) as e:
         return None, None, "Could not read rq output: " + str(e)
+
 
 
 class App(tk.Tk):
